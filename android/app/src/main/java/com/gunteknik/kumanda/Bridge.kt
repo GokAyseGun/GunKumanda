@@ -161,6 +161,7 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun tvText(s: String): Boolean = a.tv.text(s)
     @JavascriptInterface fun tvEnter(): Boolean = a.tv.enter()
     @JavascriptInterface fun tvBackspace(): Boolean = a.tv.backspace()
+    @JavascriptInterface fun tvEdit(del: Int, ins: String): Boolean = a.tv.edit(del, ins)
     @JavascriptInterface fun tvLaunch(app: String): Boolean = a.tv.launch(app)
     @JavascriptInterface fun tvPointer(dx: Int, dy: Int): Boolean = a.tv.pointerMove(dx, dy)
     @JavascriptInterface fun tvClick(): Boolean = a.tv.pointerClick()
@@ -192,6 +193,14 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun hidButton(button: Int, down: Boolean) = a.hid.mouseButton(button, down)
     @JavascriptInterface fun hidKey(name: String): Boolean = a.hid.namedKey(name)
     @JavascriptInterface fun hidText(s: String) = a.hid.typeText(s)
+    @JavascriptInterface fun hidEdit(del: Int, ins: String) = a.hid.edit(del, ins)
+    @JavascriptInterface
+    fun hidScan(): String {
+        a.askPermissions("bt")
+        return a.hid.scan() ?: ""
+    }
+    @JavascriptInterface fun hidScanStop() = a.hid.stopScan()
+    @JavascriptInterface fun hidPair(address: String): String = a.hid.pairAndConnect(address) ?: ""
 
     // ---------------------------------------------------------------- havada fare
     /** target: "tv" (ağ) ya da "bt" (Bluetooth fare) */

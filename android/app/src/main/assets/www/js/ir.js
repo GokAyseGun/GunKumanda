@@ -43,8 +43,8 @@
 
   // Ortak anahtarın Türkçe kısa etiketi / sembolü
   const ETIKET = {
-    POWER: '⏻', POWER_ON: 'Aç', POWER_OFF: 'Kapat', VOL_UP: '+', VOL_DOWN: '−', MUTE: '🔇', CH_UP: '▲', CH_DOWN: '▼',
-    UP: '▲', DOWN: '▼', LEFT: '◀', RIGHT: '▶', OK: 'OK', MENU: 'Menü', BACK: '↩', EXIT: 'Çıkış', HOME: '⌂',
+    POWER: 'Güç', POWER_ON: 'Aç', POWER_OFF: 'Kapat', VOL_UP: '+', VOL_DOWN: '−', MUTE: '🔇', CH_UP: '▲', CH_DOWN: '▼',
+    UP: '▲', DOWN: '▼', LEFT: '◀', RIGHT: '▶', OK: 'OK', MENU: 'Menü', BACK: '↩', EXIT: 'Çıkış', HOME: '🏠',
     SOURCE: 'Kaynak', INFO: 'Bilgi', GUIDE: 'Rehber', PLAY: '▶', PAUSE: '⏸', PLAY_PAUSE: '⏯', STOP: '⏹',
     NEXT: '⏭', PREV: '⏮', FF: '⏩', REW: '⏪', REC: '⏺', RED: '', GREEN: '', YELLOW: '', BLUE: '',
     SETTINGS: 'Ayarlar', SUBTITLE: 'Altyazı'

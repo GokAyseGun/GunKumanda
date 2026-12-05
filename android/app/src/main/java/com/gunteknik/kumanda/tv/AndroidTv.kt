@@ -26,6 +26,8 @@ class AndroidTv(
     @Volatile private var out: OutputStream? = null
     @Volatile private var started = false
     private var imeCounter = 0L
+    /** Tüm komutlar sırayla gider (tuş + metin karışmasın) */
+    private val sira = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var fieldCounter = 0L
     private var deviceInfo = JSONObject()
 
@@ -196,31 +198,42 @@ class AndroidTv(
     override fun key(name: String): Boolean {
         val code = KEYS[name] ?: return false
         // Arka planda gönder (ağ işlemi ana iş parçacığında yapılmaz)
-        thread { sendKey(code) }
+        sira.execute { runCatching { sendKey(code) } }
         return true
     }
 
     fun longPress(name: String, down: Boolean): Boolean {
         val code = KEYS[name] ?: return false
-        thread { sendKey(code, if (down) 1 else 2) }
+        sira.execute { runCatching { sendKey(code, if (down) 1 else 2) } }
         return true
     }
 
     override fun text(s: String): Boolean {
         if (s.isEmpty()) return false
-        thread {
+        sira.execute {
             send(Pb().msg(21, Pb().int(1, imeCounter).int(2, fieldCounter)
                 .msg(3, Pb().int(1, 1).msg(2, Pb().int(1, s.length).int(2, s.length).str(3, s)))))
         }
         return true
     }
 
-    override fun backspace(): Boolean { thread { sendKey(67) }; return true }
-    override fun enter(): Boolean { thread { sendKey(66) }; return true }
+    override fun backspace(): Boolean { sira.execute { runCatching { sendKey(67) } }; return true }
+    override fun enter(): Boolean { sira.execute { runCatching { sendKey(66) } }; return true }
+
+    override fun edit(del: Int, ins: String): Boolean {
+        sira.execute {
+            runCatching {
+                repeat(del) { sendKey(67) }
+                if (ins.isNotEmpty()) send(Pb().msg(21, Pb().int(1, imeCounter).int(2, fieldCounter)
+                    .msg(3, Pb().int(1, 1).msg(2, Pb().int(1, ins.length).int(2, ins.length).str(3, ins)))))
+            }
+        }
+        return true
+    }
 
     override fun launch(app: String): Boolean {
         val link = APPS[app] ?: app
-        thread { send(Pb().msg(90, Pb().str(1, link))) }
+        sira.execute { runCatching { send(Pb().msg(90, Pb().str(1, link))) } }
         return true
     }
 

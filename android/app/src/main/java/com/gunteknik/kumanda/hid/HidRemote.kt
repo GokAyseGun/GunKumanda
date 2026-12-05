@@ -7,7 +7,11 @@ import android.bluetooth.BluetoothHidDevice
 import android.bluetooth.BluetoothHidDeviceAppSdpSettings
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothClass
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -20,11 +24,13 @@ import java.util.concurrent.Executors
  * TV'nin Bluetooth ayarlarından "Gün Kumanda" eşleştirilir; ardından imleç
  * ve klavye doğrudan TV'de çalışır, TV'de ek uygulama gerekmez.
  */
-@SuppressLint("MissingPermission")
+@SuppressLint("MissingPermission", "UnspecifiedRegisterReceiverFlag")
 class HidRemote(private val context: Context) {
 
     interface Listener {
         fun onHidState(state: String, device: String)
+        fun onScanResult(name: String, address: String, tv: Boolean, bonded: Boolean) {}
+        fun onScanDone() {}
     }
 
     var listener: Listener? = null
@@ -132,7 +138,120 @@ class HidRemote(private val context: Context) {
         })
     }
 
+    // --- TV'yi telefondan bulup eşleştirme ---
+    // Android TV / Google TV aksesuar ekranı telefonları listelemez; bu yüzden eşleşmeyi telefon başlatır.
+    private var bekleyen: String? = null
+    private var aliciKayitli = false
+    private val gorulen = HashSet<String>()
+
+    private val btAlici = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val d = cihaz(i)
+            when (i.action) {
+                BluetoothDevice.ACTION_FOUND -> {
+                    if (d == null || !gorulen.add(d.address)) return
+                    val sinif = cls(i)
+                    val ad = runCatching { d.name }.getOrNull() ?: i.getStringExtra(BluetoothDevice.EXTRA_NAME) ?: ""
+                    val tv = (sinif != null && sinif.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO &&
+                        sinif.deviceClass != BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES &&
+                        sinif.deviceClass != BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET) ||
+                        Regex("tv|bravia|android|google|samsung|lg|webos|vestel|philips|tcl|hisense|beko|grundig|arçelik|arcelik|sony|xiaomi|mi box|chromecast|fire", RegexOption.IGNORE_CASE).containsMatchIn(ad)
+                    if (sinif?.majorDeviceClass == BluetoothClass.Device.Major.PHONE) return
+                    listener?.onScanResult(ad, d.address, tv, d.bondState == BluetoothDevice.BOND_BONDED)
+                }
+                BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> listener?.onScanDone()
+                BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                    if (d == null || d.address != bekleyen) return
+                    val ad = runCatching { d.name }.getOrNull() ?: d.address
+                    when (d.bondState) {
+                        BluetoothDevice.BOND_BONDED -> {
+                            emit("eslesti", ad)
+                            main.postDelayed({ baglan(d) }, 600)
+                        }
+                        BluetoothDevice.BOND_BONDING -> emit("eslesiyor", ad)
+                        BluetoothDevice.BOND_NONE -> { bekleyen = null; emit("eslesmedi", ad) }
+                    }
+                }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun cihaz(i: Intent): BluetoothDevice? =
+        if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        else i.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+
+    @Suppress("DEPRECATION")
+    private fun cls(i: Intent): BluetoothClass? =
+        if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(BluetoothDevice.EXTRA_CLASS, BluetoothClass::class.java)
+        else i.getParcelableExtra(BluetoothDevice.EXTRA_CLASS)
+
+    private fun aliciKaydet() {
+        if (aliciKayitli) return
+        val f = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        }
+        if (Build.VERSION.SDK_INT >= 33) context.registerReceiver(btAlici, f, Context.RECEIVER_EXPORTED)
+        else context.registerReceiver(btAlici, f)
+        aliciKayitli = true
+    }
+
+    /** Yakındaki Bluetooth cihazlarını tara (TV'nin Bluetooth ayarları açık olmalı) */
+    fun scan(): String? {
+        val a = adapter ?: return "Bluetooth yok"
+        if (!a.isEnabled) return "Bluetooth kapalı, açıp tekrar deneyin"
+        return try {
+            aliciKaydet()
+            gorulen.clear()
+            if (a.isDiscovering) a.cancelDiscovery()
+            // Önce eşleşmiş cihazları göster
+            a.bondedDevices?.forEach { d ->
+                if (gorulen.add(d.address)) {
+                    val sinif = runCatching { d.bluetoothClass }.getOrNull()
+                    if (sinif?.majorDeviceClass != BluetoothClass.Device.Major.PHONE)
+                        listener?.onScanResult(d.name ?: d.address, d.address, sinif?.majorDeviceClass == BluetoothClass.Device.Major.AUDIO_VIDEO, true)
+                }
+            }
+            if (a.startDiscovery()) null else "Tarama başlatılamadı. Konum/yakındaki cihazlar iznini verip tekrar deneyin."
+        } catch (e: SecurityException) {
+            "Bluetooth izni gerekli. İzin verip tekrar deneyin."
+        }
+    }
+
+    fun stopScan() { runCatching { adapter?.cancelDiscovery() } }
+
+    /** TV'yi eşleştir (gerekirse) ve klavye/fare olarak bağlan */
+    fun pairAndConnect(address: String): String? {
+        val a = adapter ?: return "Bluetooth yok"
+        if (hid == null || !registered) return "Bluetooth fare modu hazır değil, birkaç saniye sonra tekrar deneyin"
+        return try {
+            aliciKaydet()
+            a.cancelDiscovery()
+            val d = a.getRemoteDevice(address)
+            bekleyen = address
+            if (d.bondState == BluetoothDevice.BOND_BONDED) { baglan(d); null }
+            else if (d.createBond()) { emit("eslesiyor", d.name ?: address); null }
+            else "Eşleşme başlatılamadı"
+        } catch (e: SecurityException) {
+            "Bluetooth izni gerekli"
+        } catch (e: IllegalArgumentException) {
+            "Geçersiz cihaz"
+        }
+    }
+
+    private fun baglan(d: BluetoothDevice) {
+        val h = hid ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            emit("baglaniyor", runCatching { d.name }.getOrNull() ?: d.address)
+            if (!h.connect(d)) emit("baglanamadi", d.address)
+        }
+    }
+
     fun stop() {
+        stopScan()
+        if (aliciKayitli) { runCatching { context.unregisterReceiver(btAlici) }; aliciKayitli = false }
         runCatching { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) hid?.unregisterApp() }
         registered = false
         host = null
@@ -192,9 +311,24 @@ class HidRemote(private val context: Context) {
     }
 
     // --- klavye ---
+    // Klavye vuruşları tek kuyruktan, sırayla gider (silme + yazma karışmaz)
+    private val kuyruk = ArrayDeque<Pair<Int, Int>>()
+    private var isliyor = false
+
     fun key(code: Int, modifiers: Int = 0) {
-        send(1, byteArrayOf(modifiers.toByte(), 0, code.toByte(), 0, 0, 0, 0, 0))
-        main.postDelayed({ send(1, ByteArray(8)) }, 25)
+        kuyruk.addLast(code to modifiers)
+        if (!isliyor) isle()
+    }
+
+    private fun isle() {
+        val k = kuyruk.removeFirstOrNull()
+        if (k == null) { isliyor = false; return }
+        isliyor = true
+        send(1, byteArrayOf(k.second.toByte(), 0, k.first.toByte(), 0, 0, 0, 0, 0))
+        main.postDelayed({
+            send(1, ByteArray(8))
+            main.postDelayed({ isle() }, 12)
+        }, 22)
     }
 
     fun namedKey(name: String): Boolean {
@@ -203,19 +337,20 @@ class HidRemote(private val context: Context) {
             main.postDelayed({ send(3, byteArrayOf(0, 0)) }, 40)
             return true
         }
-        KEYS[name]?.let { key(it); return true }
+        KEYS[name]?.let { c -> main.post { key(c) }; return true }
         return false
     }
 
     /** ASCII metni klavye ile yaz (ABD düzeni). Türkçe karakterler için TV'nin kendi
      * metin gönderme yolu (Android TV/LG/Samsung) tercih edilir. */
-    fun typeText(text: String) {
-        var delay = 0L
-        for (ch in text) {
-            val m = map(ch) ?: continue
-            main.postDelayed({ key(m.first, m.second) }, delay)
-            delay += 45
-        }
+    fun typeText(text: String) = main.post {
+        for (ch in text) { val m = map(ch) ?: continue; key(m.first, m.second) }
+    }
+
+    /** del karakter sil, sonra ins yaz */
+    fun edit(del: Int, ins: String) = main.post {
+        repeat(del) { key(0x2A) }
+        for (ch in ins) { val m = map(ch) ?: continue; key(m.first, m.second) }
     }
 
     private fun map(c: Char): Pair<Int, Int>? {

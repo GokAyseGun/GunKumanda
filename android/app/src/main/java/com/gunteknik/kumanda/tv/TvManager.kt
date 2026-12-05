@@ -57,6 +57,7 @@ class TvManager(private val context: Context, private val events: TvEvents) {
     fun text(s: String): Boolean = active?.text(s) ?: false
     fun enter(): Boolean = active?.enter() ?: false
     fun backspace(): Boolean = active?.backspace() ?: false
+    fun edit(del: Int, ins: String): Boolean = active?.edit(del, ins) ?: false
     fun launch(app: String): Boolean = active?.launch(app) ?: false
 
     /** İmleç: önce TV'nin kendi desteği, Android TV'de yardımcı uygulama */

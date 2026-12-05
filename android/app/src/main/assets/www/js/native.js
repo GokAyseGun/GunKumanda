@@ -24,6 +24,7 @@
     openUrl(u) { window.open(u); }, speech(cb) { setTimeout(() => __nativeCb(cb, { ok: true, text: 'deneme yazısı' }), 400); },
     irStatus: () => JSON.stringify({ builtin: true, module: false, moduleName: '', usb: !!window.__sahteUsb, usbName: 'EKX4S (0195)', active: 'builtin', canLearn: !!window.__sahteUsb, learner: window.__sahteUsb ? 'usb' : '' }),
     usbCheck: () => '',
+    tvEdit: (d, s) => { (window.__tvLog = window.__tvLog || []).push([d, s]); return true; }, hidEdit() {}, hidScan: () => '', hidScanStop() {}, hidPair: () => '',
     irSetOutput() {},
     irSendRaw(f, t) { console.log('IR ham', f, t.split(',').length); return ''; },
     irSendProto(p, h, b) { console.log('IR', p, h, b); return ''; },

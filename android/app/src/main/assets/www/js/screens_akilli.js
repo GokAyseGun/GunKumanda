@@ -269,7 +269,7 @@
         govde.append(
           h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '6px 0' } },
             T('POWER', '⏻', 'guc'),
-            h('div', { style: { display: 'flex', gap: '8px' } }, T('HOME', '⌂', 'yuvarlak'), T('SOURCE', '⇄', 'yuvarlak'), T('MUTE', '🔇', 'yuvarlak'))),
+            h('div', { style: { display: 'flex', gap: '8px' } }, T('HOME', '🏠', 'yuvarlak'), T('SOURCE', '⇄', 'yuvarlak'), T('MUTE', '🔇', 'yuvarlak'))),
           h('div.dpad', null, T('UP', '▲', 'yukari', true), T('DOWN', '▼', 'asagi', true), T('LEFT', '◀', 'sol', true),
             T('RIGHT', '▶', 'sag', true), T('OK', 'OK', 'ok')),
           h('div.tuslar4', null, T('BACK', '↩ Geri'), T('MENU', 'Menü'), T('SETTINGS', 'Ayarlar'), T('INFO', 'Bilgi')),
@@ -294,7 +294,7 @@
         }
         Yerel.cagri('airStart', hedefTur || 'tv');
         govde.append(dokunmatik(hedef), h('div', { style: { height: '12px' } }), havaDugmesi(hedefTur, () => hedef.tikla()),
-          h('div.tuslar4', null, T('BACK', '↩'), T('HOME', '⌂'), T('VOL_DOWN', '−', '', true), T('VOL_UP', '+', '', true)),
+          h('div.tuslar4', null, T('BACK', '↩'), T('HOME', '🏠'), T('VOL_DOWN', '−', '', true), T('VOL_UP', '+', '', true)),
           h('details', null, h('summary.not', { text: 'Hassasiyet ve hareketler' }), havaAyarlari()));
       } else if (sekme === 'klavye') {
         govde.append(klavye(t));
@@ -336,34 +336,56 @@
   function klavye(t, sadeceBt) {
     const kutu = h('div');
     const canli = h('textarea.giris', { placeholder: 'Yazdıkça TV\'ye gider (Wi-Fi şifresi, arama, e-posta…)', style: { minHeight: '90px', fontFamily: 'inherit', fontSize: '16px' } });
-    let onceki = '';
-    const yaz = (s) => {
-      if (!sadeceBt && Yerel.cagri('tvText', s)) return true;
-      if (Yerel.cagri('hidConnected')) { Yerel.cagri('hidText', s); return true; }
-      tost('Bu TV metin almıyor; Bluetooth klavye modunu açın', 'hata');
+    // TV'deki metnin bizdeki kopyası. Kutudaki yazı esastır: her değişiklikte fark (sil + yaz) gönderilir.
+    let tvdeki = '';
+    let zam = null;
+    const durumYaz = h('div.not', { style: { minHeight: '18px', marginTop: '4px' } });
+    const ilet = (sil, ek) => {
+      if (!sadeceBt && Yerel.cagri('tvEdit', sil, ek)) return true;
+      if (Yerel.cagri('hidConnected')) { Yerel.cagri('hidEdit', sil, ek); return true; }
+      tost(sadeceBt ? 'TV bağlı değil' : 'Bu TV metin almıyor; Bluetooth klavye modunu açın', 'hata');
       return false;
     };
-    const sil = () => { if (sadeceBt || !Yerel.cagri('tvBackspace')) Yerel.cagri('hidKey', 'BACKSPACE'); };
-    canli.addEventListener('input', () => {
+    function esitle() {
+      clearTimeout(zam);
       const yeni = canli.value;
-      if (yeni.startsWith(onceki)) { const ek = yeni.slice(onceki.length); if (ek) yaz(ek); }
-      else if (onceki.startsWith(yeni)) { for (let i = 0; i < onceki.length - yeni.length; i++) sil(); }
-      else { for (let i = 0; i < onceki.length; i++) sil(); if (yeni) yaz(yeni); }
-      onceki = yeni;
-    });
-    kutu.append(h('p.not', { text: 'TV\'de bir yazı alanı seçin, sonra buraya yazın. Türkçe karakterler Android TV, LG ve Samsung\'da desteklenir.' }), canli,
+      if (yeni === tvdeki) return;
+      // Ortak başlangıcı bul; sonrasını sil ve yeniden yaz (öneri seçme, otomatik düzeltme dahil)
+      const a = Array.from(tvdeki), b = Array.from(yeni);
+      let p = 0;
+      while (p < a.length && p < b.length && a[p] === b[p]) p++;
+      const sil = a.length - p, ek = b.slice(p).join('');
+      if (ilet(sil, ek)) {
+        tvdeki = yeni;
+        durumYaz.textContent = '✓ TV ile eşit' + (sil ? ' · ' + sil + ' silindi' : '') + (ek ? ' · "' + (ek.length > 20 ? ek.slice(0, 20) + '…' : ek) + '"' : '');
+      }
+    }
+    const planla = () => { clearTimeout(zam); zam = setTimeout(esitle, 90); };
+    canli.addEventListener('input', planla);
+    canli.addEventListener('compositionend', planla);
+    canli.addEventListener('blur', esitle);
+    const sifirla = () => { canli.value = ''; tvdeki = ''; durumYaz.textContent = 'Yeni yazı'; };
+    const enter = () => {
+      esitle();
+      if (sadeceBt || !Yerel.cagri('tvEnter')) Yerel.cagri('hidKey', 'ENTER');
+      sifirla();
+    };
+    const ekle = (m) => { canli.value += m; esitle(); };
+    kutu.append(h('p.not', { text: 'TV\'de bir yazı alanı seçin, sonra buraya yazın. Kutuda ne görüyorsanız TV\'de o olur; öneriye dokunmak, düzeltme ve silme de aynen gider.' }),
+      canli, durumYaz,
       h('div.btn-satir', null,
-        h('button.btn.ana', { text: '⏎ Enter', on: { click: () => { if (sadeceBt || !Yerel.cagri('tvEnter')) Yerel.cagri('hidKey', 'ENTER'); } } }),
-        h('button.btn', { text: '⌫ Sil', on: { click: () => { sil(); canli.value = canli.value.slice(0, -1); onceki = canli.value; } } }),
-        h('button.btn', { text: 'Temizle', on: { click: () => { canli.value = ''; onceki = ''; } } })),
+        h('button.btn.ana', { text: '↵ Enter', on: { click: enter } }),
+        h('button.btn', { text: '← Sil', on: { click: () => { canli.value = Array.from(canli.value).slice(0, -1).join(''); esitle(); } } }),
+        h('button.btn', { text: 'Hepsini sil', on: { click: () => { canli.value = ''; esitle(); } } })),
+      h('button.btn.blok', { style: { marginTop: '8px' }, text: '↺ TV\'de alan değişti (kutuyu sıfırla)', on: { click: sifirla } }),
       h('button.btn.blok', { style: { marginTop: '10px', padding: '16px' }, text: '🎤 Sesle yaz', on: { click: async () => {
         const r = await Yerel.sozlu('speech');
-        if (r && r.ok && r.text) { yaz(r.text); canli.value += r.text; onceki = canli.value; tost('Gönderildi: ' + r.text, 'basari'); }
+        if (r && r.ok && r.text) { ekle((canli.value && !/\s$/.test(canli.value) ? ' ' : '') + r.text); tost('Gönderildi: ' + r.text, 'basari'); }
         else if (r && r.error) tost(r.error, 'hata');
       } } }),
       h('div.bolum-baslik', { text: 'Hazır metinler' }),
       h('div.liste', null, Ayar.get('hazirMetin', []).map(m => h('div.satir', null,
-        h('button.s-ana', { style: { textAlign: 'left' }, on: { click: () => yaz(m) } }, h('div.s-ad', { text: m.length > 2 && /şifre|sifre/i.test(m) ? m : m })),
+        h('button.s-ana', { style: { textAlign: 'left' }, on: { click: () => ekle(m) } }, h('div.s-ad', { text: m })),
         h('button.btn', { text: '✕', on: { click: () => { Ayar.set('hazirMetin', Ayar.get('hazirMetin', []).filter(x => x !== m)); Ekran.yenile(); } } })))),
       h('button.btn.blok', { style: { marginTop: '8px' }, text: '+ Hazır metin ekle (ör. Wi-Fi şifresi)', on: { click: async () => {
         const m = await sor('Hazır metin', 'Sık yazdığınız şifre, e-posta ya da adres', '');
@@ -396,6 +418,36 @@
   }
 
   // ------------------------------------------------------------ Bluetooth fare/klavye
+  const BT_DURUM = { hazir: 'Hazır', baglaniyor: 'Bağlanıyor…', eslesiyor: 'Eşleştiriliyor — TV ekranındaki onayı kabul edin',
+    eslesti: 'Eşleşti, bağlanıyor…', eslesmedi: 'Eşleşme olmadı, tekrar deneyin', baglanamadi: 'Bağlanamadı — TV\'de Bluetooth açık mı?', kapali: 'Kapalı' };
+
+  /** Telefondan TV'yi bul ve eşleştir */
+  function tvBul() {
+    const liste = h('div.liste');
+    const bilgi = h('p.not', { text: 'Aranıyor… TV\'nin Bluetooth ayarları ekranı açık olsun.' });
+    const bulunan = [];
+    const ciz = () => {
+      liste.innerHTML = '';
+      bulunan.slice().sort((x, y) => (y.tv - x.tv) || (y.bonded - x.bonded)).forEach(d => liste.append(h('button.satir', { on: { click: () => {
+        const e = Yerel.cagri('hidPair', d.address);
+        if (e) return tost(e, 'hata');
+        tost(d.bonded ? 'Bağlanılıyor…' : 'TV ekranında çıkan eşleştirme isteğini onaylayın', 'basari');
+        kapat();
+      } } },
+        h('div', { style: { fontSize: '22px', width: '34px' }, text: d.tv ? '📺' : '📶' }),
+        h('div.s-ana', null, h('div.s-ad', { text: d.name || 'Adsız cihaz' }), h('div.s-alt', { text: d.address + (d.bonded ? ' · eşleşmiş' : '') })),
+        h('div.s-sag', { text: '›' }))));
+    };
+    const k1 = Yerel.on('btBulunan', d => { if (!bulunan.some(x => x.address === d.address)) { bulunan.push(d); ciz(); } });
+    const k2 = Yerel.on('btTaramaBitti', () => { bilgi.textContent = bulunan.length ? 'Tarama bitti. TV\'nize dokunun.' : 'Cihaz bulunamadı. TV\'nin Bluetooth ayarlarını açıp tekrar arayın.'; });
+    const ara = () => { const e = Yerel.cagri('hidScan'); if (e) { bilgi.textContent = e; } else bilgi.textContent = 'Aranıyor… (yaklaşık 12 sn)'; };
+    const kapatAsil = sayfa('TV\'yi bul', h('div', null, bilgi, liste,
+      h('button.btn.blok', { style: { marginTop: '10px' }, text: '↻ Tekrar ara', on: { click: ara } })),
+      { kapaninca: () => { k1(); k2(); Yerel.cagri('hidScanStop'); } });
+    function kapat() { kapatAsil(); }
+    ara();
+  }
+
   function BtModu() {
     const el = h('div.kumanda');
     const durum = h('div.kutu');
@@ -407,16 +459,19 @@
       if (bagli) {
         durum.append(h('div', { style: { fontWeight: '700', color: 'var(--yesil)' }, text: '✓ Bağlı' + (s && s.device ? ': ' + s.device : '') }));
       } else {
-        durum.append(h('div', { style: { fontWeight: '700' }, text: hazir ? 'Hazır — TV\'den bağlanın' : 'Başlatılıyor…' }),
-          h('p.not', { text: 'TV\'nin Bluetooth ayarlarında (Uzaktan kumanda ve aksesuarlar) "Gün Kumanda" cihazını eşleştirin. ' +
-            'Görünmüyorsa aşağıdan telefonu görünür yapın.' }),
+        const st = s && BT_DURUM[s.state];
+        durum.append(h('div', { style: { fontWeight: '700' }, text: st ? st + (s.device ? ' · ' + s.device : '') : hazir ? 'Hazır' : 'Başlatılıyor…' }),
+          h('button.btn.ana.blok', { style: { marginTop: '10px', padding: '14px' }, text: '📺 TV\'yi bul ve eşleştir (önerilen)', on: { click: tvBul } }),
+          h('p.not', { text: 'Önce TV\'de Bluetooth ayarlarını açın (Android/Google TV: Ayarlar → Uzaktan kumanda ve aksesuarlar → Aksesuar ekle; ' +
+            'Samsung: Bağlantı → Bluetooth cihaz listesi; LG: Bluetooth → cihaz ekle). Sonra yukarıdaki düğmeyle TV\'yi seçin; TV\'de çıkan onayı kabul edin. ' +
+            'Android/Google TV telefonları kendi aksesuar listesinde göstermez, bu yüzden eşleşmeyi telefondan başlatmak gerekir.' }),
           h('div.btn-satir', null,
-            h('button.btn.ana', { text: '📶 Görünür yap', on: { click: () => Yerel.cagri('hidDiscoverable') } }),
             h('button.btn', { text: 'Eşleşmiş cihaza bağlan', on: { click: async () => {
               const l = Yerel.json('hidBonded') || [];
               const a = await sec('Cihaz', l.map(x => ({ ad: x.name, alt: x.address, deger: x.address })));
-              if (a) { const e = Yerel.cagri('hidConnect', a); if (e) tost(e, 'hata'); }
-            } } })));
+              if (a) { const e = Yerel.cagri('hidPair', a); if (e) tost(e, 'hata'); }
+            } } }),
+            h('button.btn', { text: '📶 Görünür yap', on: { click: () => Yerel.cagri('hidDiscoverable') } })));
       }
     }
     const hedef = {
@@ -427,7 +482,7 @@
     };
     const K = (ad, etiket) => IR.bas(h('button.tus', { text: etiket }), () => () => Yerel.cagri('hidKey', ad));
     icerik.append(dokunmatik(hedef), h('div', { style: { height: '12px' } }), havaDugmesi('bt', hedef.tikla),
-      h('div.tuslar4', null, K('BACK', '↩'), K('HOME', '⌂'), K('VOL_DOWN', '−'), K('VOL_UP', '+')),
+      h('div.tuslar4', null, K('BACK', '↩'), K('HOME', '🏠'), K('VOL_DOWN', '−'), K('VOL_UP', '+')),
       h('div.tuslar4', null, K('LEFT', '◀'), K('UP', '▲'), K('DOWN', '▼'), K('RIGHT', '▶')),
       h('div.tuslar4', null, K('OK', 'OK'), K('PLAY_PAUSE', '⏯'), K('MUTE', '🔇'), K('MENU', 'Menü')),
       h('div.bolum-baslik', { text: 'Klavye' }), klavye(null, true),

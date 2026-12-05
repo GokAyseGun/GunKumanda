@@ -160,6 +160,10 @@ class LgTv(
     override fun text(s: String) = request("ssap://com.webos.service.ime/insertText", JSONObject().put("text", s).put("replace", 0))
     override fun enter() = request("ssap://com.webos.service.ime/sendEnterKey")
     override fun backspace() = request("ssap://com.webos.service.ime/deleteCharacters", JSONObject().put("count", 1))
+    override fun edit(del: Int, ins: String): Boolean {
+        if (del > 0 && !request("ssap://com.webos.service.ime/deleteCharacters", JSONObject().put("count", del))) return false
+        return ins.isEmpty() || text(ins)
+    }
     override fun pointerMove(dx: Int, dy: Int) = pointerSend("move", "dx" to dx, "dy" to dy, "down" to 0)
     override fun pointerClick() = pointerSend("click")
     override fun pointerScroll(dx: Int, dy: Int) = pointerSend("scroll", "dx" to dx, "dy" to dy)

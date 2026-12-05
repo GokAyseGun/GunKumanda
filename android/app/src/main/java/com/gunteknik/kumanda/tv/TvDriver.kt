@@ -14,6 +14,11 @@ interface TvDriver {
     fun text(s: String): Boolean = false
     fun enter(): Boolean = key("OK")
     fun backspace(): Boolean = false
+    /** del karakter sil, sonra ins yaz — sırası korunarak */
+    fun edit(del: Int, ins: String): Boolean {
+        for (i in 0 until del) if (!backspace()) return false
+        return ins.isEmpty() || text(ins)
+    }
     /** İmleç desteği yoksa false */
     fun pointerMove(dx: Int, dy: Int): Boolean = false
     fun pointerClick(): Boolean = false

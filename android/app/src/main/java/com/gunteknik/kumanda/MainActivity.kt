@@ -88,6 +88,9 @@ class MainActivity : Activity() {
         hid.listener = object : HidRemote.Listener {
             override fun onHidState(state: String, device: String) =
                 emit("hid", JSONObject().put("state", state).put("device", device))
+            override fun onScanResult(name: String, address: String, tv: Boolean, bonded: Boolean) =
+                emit("btBulunan", JSONObject().put("name", name).put("address", address).put("tv", tv).put("bonded", bonded))
+            override fun onScanDone() = emit("btTaramaBitti", JSONObject())
         }
         airMouse.sink = object : AirMouse.Sink {
             override fun move(dx: Int, dy: Int) {
